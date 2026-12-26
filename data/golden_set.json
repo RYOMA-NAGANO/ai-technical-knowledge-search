@@ -1,0 +1,16 @@
+[
+  {
+    "question_id": "kafka-3.8-linger-wait",
+    "question": "Which producer setting controls how long records may wait to be collected into a batch?",
+    "version": "3.8",
+    "expected_setting": "linger.ms",
+    "expected_chunk_id": "TODO: verify the matching Kafka 3.8 chunk ID after ingestion"
+  },
+  {
+    "question_id": "kafka-4.0-retries",
+    "question": "Which producer setting controls how many times a request may be retried after a temporary error?",
+    "version": "4.0",
+    "expected_setting": "retries",
+    "expected_chunk_id": "TODO: verify the matching Kafka 4.0 chunk ID after ingestion"
+  }
+]

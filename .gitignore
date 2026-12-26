@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.DS_Store
+
+# Keep generated chunks and embeddings out of version control by default.
+data/processed/*
+!data/processed/.gitkeep
