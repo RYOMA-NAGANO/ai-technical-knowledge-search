@@ -1,149 +1,159 @@
 # AI Technical Knowledge Search
 
-## Project Overview
+A command-line semantic search tool for Kafka's official producer configuration documentation. You choose a Kafka version and ask a question in English. The program returns the most relevant passages from **that version only**, with similarity scores and links to the official source.
 
-This repository is a student starter template for an AI-powered technical knowledge search engine. The planned application will search Kafka's official producer configuration documentation for a user question and a selected Kafka version, then return relevant passages with source links. A later project phase may use an LLM to draft an answer grounded in those passages.
+This is phase 1 of a learning project. It covers retrieval only: it finds evidence but does not generate answers with an LLM.
 
-**This repository is a starter template, not a completed RAG application.** Core ingestion, chunking, embedding, retrieval, and evaluation logic is intentionally left for the student.
+## Why Version-Aware Search
 
-## Learning Objectives
+Kafka behavior changes between versions. For example, the default value of `linger.ms` is `0` in Kafka 3.8 and `5` in Kafka 4.0. A passage can match the question well and still be wrong because it describes another version. This program therefore filters by version before it ranks anything.
 
-By working through the milestones, you will learn to:
-
-- Build a small document ingestion and processing pipeline.
-- Preserve source text, version, setting name, and source URL through chunking.
-- Use `all-MiniLM-L6-v2` to represent text as vectors.
-- Compare normalized vectors with cosine similarity.
-- Filter documents by version before retrieval and return the top-K results.
-- Evaluate retrieval against a verified set of questions using Hit@1 and Hit@5.
-- Explain implementation choices, actual failures when they occur, and trade-offs in your own words. If no failure occurs, discuss test coverage and difficulty.
-
-## Problem Statement
-
-Kafka configuration behavior can vary between software versions. A search result that is relevant to the question can still be wrong if it comes from the wrong version. The planned command-line application will accept a natural-language question and a Kafka version, retrieve evidence from that version's documentation, and show the matching passage and its official source link.
-
-In the first phase, the application stops at retrieval. It does not generate an answer with an LLM.
-
-## High-Level Architecture
+## How It Works
 
 ```text
-Kafka official documentation
-          |
-          v
-  Ingestion and parsing
-          |
-          v
-  Chunks with version, setting, text, and source URL
-          |
-          v
-  Embeddings for document chunks (computed during indexing)
+Indexing (run once)
+  data/raw/*.json -> ingestion -> chunking -> embeddings -> data/processed/
 
-User question + Kafka version
-          |
-          v
-  Version metadata filter
-          |
-          v
-  Query embedding -> cosine similarity -> top-K passages
-          |
-          v
-  Terminal results with source links
+Searching (every question)
+  version + question -> keep only that version's chunks
+                     -> embed the question
+                     -> cosine similarity -> top 5 passages with source links
 ```
 
-The student will implement and verify each step. The diagram describes the intended flow, not code that is already complete.
+| Module | What it does |
+|---|---|
+| `src/ingestion.py` | Loads the JSON source files and rejects records with missing or invalid fields |
+| `src/chunking.py` | Keeps short sections whole and splits sections longer than 1,200 characters at line or sentence ends |
+| `src/embedding.py` | Turns text into normalized 384-number vectors with `all-MiniLM-L6-v2`, and saves or loads the index |
+| `src/retrieval.py` | Filters by version, then ranks the remaining chunks by cosine similarity |
+| `src/evaluation.py` | Checks the golden set labels and calculates Hit@K |
+| `src/main.py` | Command-line entry point |
 
-## Technology Stack
+## Setup
 
-- Python 3.12
-- Sentence Transformers with `all-MiniLM-L6-v2`
-- NumPy for vector operations
-- Pytest for student-written tests
+The project was developed and run with Python 3.13 on Windows. No API key is needed.
 
-The first phase does not require an API key. OpenAI API access, FAISS, FastAPI, a UI, and cloud deployment are outside the current scope.
+Windows (PowerShell):
 
-## Development Milestones
-
-1. **Inspect the source and data shape.** Read the Kafka configuration pages and decide how to represent a configuration section.
-2. **Collect a small corpus.** Save 10–20 configuration sections total from Kafka 3.8 and 4.0. Keep the version and official source URL with each section.
-3. **Implement ingestion and chunking.** Extract sections and split them only where needed. Preserve complete configuration explanations and their metadata.
-4. **Implement embeddings.** Use `all-MiniLM-L6-v2` for document chunks and questions. Normalize vectors if using their dot product as cosine similarity.
-5. **Implement retrieval.** Filter by requested version first, score the remaining passages, sort them, and return top-K results.
-6. **Build the terminal interaction.** Accept a question and version, and show matching text and source URLs.
-7. **Create and verify a golden set.** Prepare at least 10 questions, confirm each expected setting and chunk ID against the official documentation, then calculate Hit@1 and Hit@5.
-8. **Record what you learned.** Save real outputs and design decisions in `docs/learning_notes.md`. Analyze an actual retrieval failure if one occurred; otherwise discuss the coverage and difficulty of your test set.
-
-Do not try to implement every milestone at once. Work on one module, run it, and inspect its output before moving on.
-
-## Environment Setup
-
-Create a virtual environment and install the listed dependencies on macOS:
-
-```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ```
 
-The embedding model is downloaded the first time your code loads it and then reused from the local cache. The model download requires network access. No API key is needed for the first phase.
+macOS or Linux (not tested):
 
-The modules in `src/` contain starter function signatures and `TODO` markers. They intentionally raise `NotImplementedError` until you implement them. The complete teaching demos in `examples/` can run independently. Running `python -m src.main` before completing the relevant milestone is expected to stop with that error.
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
 
-## Getting Started / Learning Path
+The embedding model is downloaded the first time it is used, so the first run needs a network connection.
 
-Follow this order. Do not begin by asking an AI agent to implement the whole repository.
+## Usage
 
-1. **Install dependencies.** Complete the Environment Setup above and activate `.venv`.
-2. **Run the teaching demos in order.** They are working examples separate from the unfinished `src/` modules:
+Run all commands from the repository root.
 
-   ```bash
-   python examples/demo_01_embedding.py
-   python examples/demo_02_semantic_search.py
-   python examples/demo_03_version_filter.py
-   ```
+### 1. Build the index
 
-   Demo 2 accepts repeated English questions; type `exit` to quit. Demo 3 asks for a Kafka version and a question, then compares search across all versions against search filtered to the requested version.
-3. **Read the demo code.** Follow each input and output. Notice how text becomes vectors, how normalized vector dot products produce cosine-similarity scores, and how version filtering changes the candidate documents. The example passages are teaching paraphrases, not official quotations.
-4. **Read [`docs/architecture.md`](docs/architecture.md).** Compare its intended pipeline with the three demos and identify what the demos do not implement.
-5. **Follow [`docs/milestones.md`](docs/milestones.md).** Start with a small, verified corpus, then implement and inspect one module at a time.
-6. **Use [`AGENTS.md`](AGENTS.md) with an AI coding agent.** Ask it to explain one module, its inputs and outputs, and a short implementation plan before making a focused change. Keep ownership of the design and verify the output yourself.
-7. **Record your understanding** in [`docs/learning_notes.md`](docs/learning_notes.md), using actual outputs and measurements.
-
-## Rebuilding the Knowledge Base and Reproducing Evaluation
-
-The starter does not yet have a working knowledge-base builder or evaluation command. As part of your implementation, make `src.main` support this repeatable workflow:
+The generated index is not stored in Git, so build it before the first search:
 
 ```bash
 python -m src.main --rebuild-index
+```
+
+```text
+Sections: 16
+Chunks: 21
+Embedding matrix shape: (21, 384)
+```
+
+Run it again whenever the files in `data/raw/` or the chunking code change.
+
+### 2. Search
+
+```bash
+python -m src.main
+```
+
+Enter a version and a question. Type `exit` to quit. Shortened example:
+
+```text
+Kafka version (or 'exit'): 4.0
+English question (or 'exit'): what is default value of linger.ms
+
+1. 4.0:linger.ms:2 (score=0.5090)
+linger.ms
+Default: 5
+...
+Source: https://kafka.apache.org/40/configuration/producer-configs/#producerconfigs_linger.ms
+```
+
+If the version is not in the index, the program says so and does not use another version:
+
+```text
+Not found: no documents for Kafka version '9.9'.
+Available versions: 3.8, 4.0
+```
+
+### 3. Evaluate
+
+```bash
 python -m src.main --evaluate
 ```
 
-Implement `--rebuild-index` to read the verified source files in `data/raw/`, regenerate chunks and their embeddings, and save the derived artifacts under `data/processed/`. Keep the small source corpus available in the repository (or document a repeatable way to collect it) so another run can rebuild from the same inputs. Implement `--evaluate` to load that index, read `data/golden_set.json`, retrieve results for each item, and print actual Hit@1 and Hit@5. Rebuilding from the same raw files with the same pinned dependencies should regenerate the knowledge base; evaluation should use the rebuilt index and the same golden set.
+This runs every question in `data/golden_set.json`, prints the top 5 results for each, and calculates the scores below.
 
-These commands describe the interface you are expected to build; they are **not implemented yet**. Record any additional model or preprocessing choices that affect reproducibility. Never fill the result section with predicted or invented metrics.
+## Evaluation Results
 
-Each golden-set item has a unique `question_id`, including when two versions use identical question wording. Evaluation must match retrieval output to the golden set by `question_id`, then determine whether the verified `expected_chunk_id` appears in the top-K results. The two included examples have placeholder chunk IDs that you must replace after collecting and verifying your own chunks.
+Measured on 2026-12-27 with 10 questions, 5 for each version.
 
-## Kafka Official Documentation Sources
+| Metric | By chunk ID (main score) | By setting name |
+|---|---|---|
+| Hit@1 | 60% (6/10) | 70% (7/10) |
+| Hit@5 | 90% (9/10) | 100% (10/10) |
+
+- **Hit@K** is the share of questions whose expected answer appears in the top K results.
+- **By chunk ID** requires the exact passage labeled as the best evidence.
+- **By setting name** accepts any passage about the correct setting. A gap between the two scores means the right setting was found, but not the labeled passage.
+
+These numbers come from a small test. With only 10 questions, one question changes a score by 10 points. Each version has only 10 or 11 chunks, so Hit@5 is easy to achieve and Hit@1 is more informative. Most questions were drafted with AI assistance while reading the source text, so their wording may be closer to the documentation than real user questions.
+
+## Known Limitations
+
+- **Different wording lowers the ranking.** A question about making data "smaller" ranks `compression.type` 4th. Asking how to "compress" the data ranks it 1st.
+- **Splitting can separate a setting from its key evidence.** In one test, `acks` part 1 ranked 2nd, while the labeled passage in part 2 ranked 6th.
+- **Unrelated questions still return results.** There is no minimum score yet.
+- **Chunk size is measured in characters, but the model limit is 256 tokens.** Check token counts again when adding settings.
+- **There are no automated tests yet.**
+
+See [`docs/learning_notes.md`](docs/learning_notes.md) for the full analysis.
+
+## Data and Sources
+
+The corpus has 16 records: 8 producer settings for each of 2 Kafka versions. The settings are `linger.ms`, `batch.size`, `retries`, `acks`, `compression.type`, `request.timeout.ms`, `delivery.timeout.ms`, and `buffer.memory`.
 
 - [Kafka 3.8 Producer Configuration](https://kafka.apache.org/38/generated/producer_config.html)
 - [Kafka 4.0 Producer Configuration](https://kafka.apache.org/40/configuration/producer-configs/)
 
-Use these official pages to verify source text and version-specific values. Do not copy a remembered value or treat a teaching paraphrase as an official quotation.
+The wording in `data/raw/` is official; only HTML tags and layout whitespace were changed. Long sections are split during chunking, and each part repeats the setting name and default value.
 
-## Expected Behavior
+## Learning Materials
 
-After the student completes the first phase, a terminal session should:
+Three standalone demos introduce the ideas behind the project. Their example passages are teaching paraphrases, not official Kafka text.
 
-1. Ask for a Kafka version and a natural-language question.
-2. Search only chunks whose version matches the selected version.
-3. Print the highest-ranked passages with their setting names and source URLs.
-4. Avoid substituting another version when the selected version has no matching documents.
+```bash
+python examples/demo_01_embedding.py
+python examples/demo_02_semantic_search.py
+python examples/demo_03_version_filter.py
+```
 
-The expected behavior is a target for student implementation; it is not available in this starter template yet.
+- [`docs/architecture.md`](docs/architecture.md): design notes and questions
+- [`docs/milestones.md`](docs/milestones.md): development plan
+- [`docs/learning_notes.md`](docs/learning_notes.md): results, problems, and decisions
+- [`AGENTS.md`](AGENTS.md): how AI coding agents should help in this repository
 
-## Current Project Status
+## Status and Next Step
 
-**Starter stage.** The repository structure, learning instructions, data shape, and module interfaces are prepared. The following remain for the student: document collection, ingestion, chunking, embedding, metadata filtering, semantic search, top-K retrieval, terminal interaction, golden-set verification, Hit@1/Hit@5 evaluation, and learning notes based on actual runs.
-
-No retrieval metrics or project results have been generated. Do not claim performance or resume outcomes until you have measured and verified them yourself.
+Phase 1 (ingestion, chunking, embeddings, version-aware retrieval, and evaluation) is working. The next step is to generate answers with an LLM, using the retrieved passages as cited evidence.

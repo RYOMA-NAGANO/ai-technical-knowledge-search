@@ -4,7 +4,7 @@
     "question": "Which producer setting controls how long records may wait to be collected into a batch?",
     "version": "3.8",
     "expected_setting": "linger.ms",
-    "expected_chunk_id": "3.8:linger.ms:1"
+    "expected_chunk_id": "3.8:linger.ms:2"
   },
   {
     "question_id": "kafka-4.0-retries",
