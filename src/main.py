@@ -1,16 +1,19 @@
 """Command-line entry point for the student-built search application."""
 
 import argparse
+import json
 from pathlib import Path
 
 from src.chunking import chunk_sections
 from src.embedding import embed_texts, load_index, load_model, save_index
+from src.evaluation import check_golden_set, hit_rate_at_k
 from src.ingestion import load_sections
 from src.retrieval import retrieve
 
 
 RAW_FOLDER = Path("data/raw")
 INDEX_FOLDER = Path("data/processed")
+GOLDEN_SET_PATH = Path("data/golden_set.json")
 
 
 def rebuild_index() -> None:
@@ -61,6 +64,36 @@ def search() -> None:
             print(f"Source: {result['source_url']}")
 
 
+def evaluate() -> None:
+    """Search every golden-set question and print the actual Hit@1 and Hit@5."""
+    golden_set = json.loads(GOLDEN_SET_PATH.read_text(encoding="utf-8"))
+    chunks, embeddings = load_index(INDEX_FOLDER)
+    check_golden_set(golden_set, chunks)
+    model = load_model()
+
+    chunk_ids = {}
+    settings = {}
+    for item in golden_set:
+        results = retrieve(
+            item["question"], item["version"], chunks, embeddings, model, top_k=5
+        )
+        question_id = item["question_id"]
+        chunk_ids[question_id] = [result["chunk_id"] for result in results]
+        settings[question_id] = [result["setting"] for result in results]
+
+        print(f"\n{question_id}: {item['question']}")
+        print(f"  Expected: {item['expected_chunk_id']}")
+        for rank, result in enumerate(results, start=1):
+            mark = " <-- expected" if result["chunk_id"] == item["expected_chunk_id"] else ""
+            print(f"  {rank}. {result['chunk_id']} ({result['score']:.4f}){mark}")
+
+    print(f"\nQuestions: {len(golden_set)}")
+    for k in (1, 5):
+        by_chunk = hit_rate_at_k(golden_set, chunk_ids, k)
+        by_setting = hit_rate_at_k(golden_set, settings, k, "expected_setting")
+        print(f"Hit@{k}: by chunk ID {by_chunk:.1%} | by setting {by_setting:.1%}")
+
+
 def main() -> None:
     """Run the command selected on the command line."""
     parser = argparse.ArgumentParser(description="Search Kafka producer settings.")
@@ -69,13 +102,21 @@ def main() -> None:
         action="store_true",
         help="regenerate chunks and embeddings from data/raw",
     )
+    parser.add_argument(
+        "--evaluate",
+        action="store_true",
+        help="calculate Hit@1 and Hit@5 on data/golden_set.json",
+    )
     args = parser.parse_args()
 
     if args.rebuild_index:
         rebuild_index()
         return
 
-    # TODO: Add --evaluate to calculate Hit@1 and Hit@5.
+    if args.evaluate:
+        evaluate()
+        return
+
     search()
 
 
