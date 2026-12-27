@@ -26,5 +26,47 @@
     "version": "4.0",
     "expected_setting": "acks",
     "expected_chunk_id": "4.0:acks:2"
+  },
+  {
+    "question_id": "kafka-3.8-buffer-memory",
+    "question": "How do I limit the memory used to hold messages that have not been sent yet?",
+    "version": "3.8",
+    "expected_setting": "buffer.memory",
+    "expected_chunk_id": "3.8:buffer.memory:1"
+  },
+  {
+    "question_id": "kafka-3.8-smaller-data",
+    "question": "How can I make the data my producer sends smaller to save network bandwidth?",
+    "version": "3.8",
+    "expected_setting": "compression.type",
+    "expected_chunk_id": "3.8:compression.type:1"
+  },
+  {
+    "question_id": "kafka-3.8-response-wait",
+    "question": "How long does the client wait for the server to reply before it tries again?",
+    "version": "3.8",
+    "expected_setting": "request.timeout.ms",
+    "expected_chunk_id": "3.8:request.timeout.ms:1"
+  },
+  {
+    "question_id": "kafka-3.8-linger-default",
+    "question": "what is default value of linger.ms",
+    "version": "3.8",
+    "expected_setting": "linger.ms",
+    "expected_chunk_id": "3.8:linger.ms:2"
+  },
+  {
+    "question_id": "kafka-4.0-total-send-time",
+    "question": "What is the longest total time before I know whether a message was sent successfully, including retries?",
+    "version": "4.0",
+    "expected_setting": "delivery.timeout.ms",
+    "expected_chunk_id": "4.0:delivery.timeout.ms:1"
+  },
+  {
+    "question_id": "kafka-4.0-small-groups",
+    "question": "Can sending messages in very small groups slow down my producer?",
+    "version": "4.0",
+    "expected_setting": "batch.size",
+    "expected_chunk_id": "4.0:batch.size:1"
   }
 ]
