@@ -117,7 +117,7 @@ This runs every question in `data/golden_set.json`, prints the top 5 results for
 python -m pytest
 ```
 
-GitHub Actions runs the same tests on every push. It does not install the embedding model, so it skips the retrieval tests. Run them locally before you push.
+On every push, GitHub Actions runs the tests, builds the index, and runs `--evaluate`. A failed test stops the run. The evaluation only prints the scores, so compare them with the results below.
 
 ## Evaluation Results
 
@@ -140,7 +140,7 @@ These numbers come from a small test. With only 10 questions, one question chang
 - **Splitting can separate a setting from its key evidence.** In one test, `acks` part 1 ranked 2nd, while the labeled passage in part 2 ranked 6th. Search now shows the full section when any part is found, but Hit@K still measures the separate parts.
 - **Some unanswerable questions still return results.** The minimum score (0.20, provisional) only blocks clearly unrelated questions. A question about a similar setting that is not in the corpus can still score high.
 - **Chunk size is measured in characters, but the model limit is 256 tokens.** Check token counts again when adding settings.
-- **Automated tests do not check search quality.** They check the code and the question files. Run `--evaluate` to see changes in the scores.
+- **Lower search scores do not fail the automatic checks.** GitHub Actions prints Hit@1 and Hit@5, but someone has to compare them.
 
 See [`docs/learning_notes.md`](docs/learning_notes.md) for the full analysis.
 

@@ -9,12 +9,31 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      # Only pytest is installed, to keep this fast. The retrieval tests need
-      # sentence-transformers, so they are skipped here and run locally.
-      - run: python -m pip install "pytest>=8,<10"
-      - run: python -m pytest -v
+          cache: pip
+
+      # Keep the downloaded embedding model between runs.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: all-MiniLM-L6-v2
+
+      # The extra index has a CPU version of torch, which is much smaller.
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+
+      - name: Check the code
+        run: python -m pytest -v
+
+      # The index is not stored in Git, so build it before measuring search.
+      - name: Build the index
+        run: python -m src.main --rebuild-index
+
+      # This only prints the scores. A lower score does not fail the run.
+      - name: Show search quality
+        run: python -m src.main --evaluate

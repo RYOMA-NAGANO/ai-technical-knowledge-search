@@ -1,13 +1,7 @@
-"""Tests for src/retrieval.py.
-
-Skipped where sentence-transformers is not installed, which includes CI.
-"""
-
-import pytest
-
-pytest.importorskip("sentence_transformers")
+"""Tests for src/retrieval.py, using a fake model with fixed vectors."""
 
 import numpy as np
+import pytest
 
 from src.retrieval import retrieve
 
