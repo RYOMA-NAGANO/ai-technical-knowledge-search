@@ -37,10 +37,17 @@ def rebuild_index() -> None:
     print(f"Saved to: {INDEX_FOLDER}")
 
 
+def index_exists() -> bool:
+    """Return whether the index was built. If not, print how to build it."""
+    if (INDEX_FOLDER / "embeddings.npy").exists():
+        return True
+    print("No index found. Run: python -m src.main --rebuild-index")
+    return False
+
+
 def search() -> None:
     """Ask for a version and question until the user types 'exit'."""
-    if not (INDEX_FOLDER / "embeddings.npy").exists():
-        print("No index found. Run: python -m src.main --rebuild-index")
+    if not index_exists():
         return
 
     chunks, embeddings = load_index(INDEX_FOLDER)
@@ -96,6 +103,9 @@ def search() -> None:
 
 def evaluate() -> None:
     """Search every golden-set question and print the actual Hit@1 and Hit@5."""
+    if not index_exists():
+        return
+
     golden_set = json.loads(GOLDEN_SET_PATH.read_text(encoding="utf-8"))
     chunks, embeddings = load_index(INDEX_FOLDER)
     check_golden_set(golden_set, chunks)

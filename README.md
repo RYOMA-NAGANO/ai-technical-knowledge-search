@@ -111,6 +111,14 @@ python -m src.main --evaluate
 
 This runs every question in `data/golden_set.json`, prints the top 5 results for each, and calculates the scores below.
 
+### 4. Run the tests
+
+```bash
+python -m pytest
+```
+
+GitHub Actions runs the same tests on every push. It does not install the embedding model, so it skips the retrieval tests. Run them locally before you push.
+
 ## Evaluation Results
 
 Measured on 2026-12-27 with 10 questions, 5 for each version.
@@ -132,9 +140,19 @@ These numbers come from a small test. With only 10 questions, one question chang
 - **Splitting can separate a setting from its key evidence.** In one test, `acks` part 1 ranked 2nd, while the labeled passage in part 2 ranked 6th. Search now shows the full section when any part is found, but Hit@K still measures the separate parts.
 - **Some unanswerable questions still return results.** The minimum score (0.20, provisional) only blocks clearly unrelated questions. A question about a similar setting that is not in the corpus can still score high.
 - **Chunk size is measured in characters, but the model limit is 256 tokens.** Check token counts again when adding settings.
-- **There are no automated tests yet.**
+- **Automated tests do not check search quality.** They check the code and the question files. Run `--evaluate` to see changes in the scores.
 
 See [`docs/learning_notes.md`](docs/learning_notes.md) for the full analysis.
+
+## Question Files
+
+| File | Questions | Purpose |
+|---|---|---|
+| `data/golden_set.json` | 10 | Measures retrieval with Hit@K. Also has reference answers. |
+| `data/answer_set.json` | 18 | More questions with reference answers, for the LLM step |
+| `data/unanswerable_set.json` | 12 | Questions the data cannot answer, for the LLM step |
+
+Each reference answer has an `evidence` quote. A test checks that the quote is in the official text of the same version. The LLM step is not built yet, so the last two files have no scores. Their questions and all reference answers were drafted with AI assistance.
 
 ## Data and Sources
 

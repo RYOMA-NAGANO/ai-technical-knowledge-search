@@ -63,7 +63,7 @@ Unavailable version: searching `9.9` returned no results and did not use another
 - **What happened:** For the question about not losing messages, `4.0:acks:1` ranked 2nd, but the expected chunk `4.0:acks:2` ranked 6th, outside the top 5.
 - **Cause:** `acks` is split into two chunks, and the guarantee that "the record will not be lost" is in chunk 2. The question also did not mention replicas. When I asked "How do I make sure a message is not lost and all replicas confirm they received it?" instead, `4.0:acks:2` ranked 1st (0.3447).
 - **Decision:** I kept the original question and did not change it to improve the score.
-- **Possible improvement:** When one chunk is found, also return the other chunks of the same setting.
+- **Solution (added 2026-12-31):** When any chunk of a setting is found, `src/sections.py` shows the full official section. The labeled evidence is now shown for 10 of the 10 golden questions, up from 9. Hit@5 by chunk ID is still 90%, because it measures search before this step.
 
 ### Problem 6: Different wording from the source text lowers the ranking
 
@@ -146,7 +146,7 @@ The minimum score cannot catch `session.timeout.ms` or `max.block.ms`, so `src/s
 
 - Most of these questions were written by AI. 0.20 still needs a test with questions from real users, and must be measured again if the model or the chunks change.
 - Some unrelated questions still pass, such as setting an HTTP timeout in JavaScript (0.479), because they share words with Kafka settings.
-- Only the first result is checked. For `enable.idempotence`, results 3 to 5 scored below 0.09 but were still shown.
+- Only the first result is checked, so later results can still be unrelated. I tested a minimum of 0.20 for every result, but it hid the correct setting for 2 of the 38 answerable questions, so I did not use it.
 - Questions that use a concept instead of a setting name, such as SSL, get no hint.
 - The program knows that `max.block.ms` is mentioned, but not that its default value is missing. Something has to read the passage to decide this, so I plan to handle it in the LLM step.
 

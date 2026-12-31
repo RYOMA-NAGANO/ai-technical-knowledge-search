@@ -1,0 +1,239 @@
+[
+  {
+    "question_id": "answer-3.8-default-wait",
+    "version": "3.8",
+    "type": "version",
+    "question": "Does the producer wait before sending a record by default?",
+    "expected_settings": [
+      "linger.ms"
+    ],
+    "expected_answer": "No. linger.ms is 0 by default, so there is no added delay.",
+    "evidence": [
+      "This setting defaults to 0 (i.e. no delay)."
+    ]
+  },
+  {
+    "question_id": "answer-4.0-default-wait",
+    "version": "4.0",
+    "type": "version",
+    "question": "Does the producer wait before sending a record by default?",
+    "expected_settings": [
+      "linger.ms"
+    ],
+    "expected_answer": "Yes, up to 5 ms, because linger.ms is 5 by default. It sends earlier if a batch fills up.",
+    "evidence": [
+      "This setting defaults to 5 (i.e. 5ms delay).",
+      "once we get batch.size worth of records for a partition it will be sent immediately regardless of this setting"
+    ]
+  },
+  {
+    "question_id": "answer-4.0-linger-why-changed",
+    "version": "4.0",
+    "type": "version",
+    "question": "Why was the default value of linger.ms changed?",
+    "expected_settings": [
+      "linger.ms"
+    ],
+    "expected_answer": "It changed from 0 to 5 in Kafka 4.0 because larger batches typically give similar or lower latency despite the longer wait.",
+    "evidence": [
+      "The default changed from 0 to 5 in Apache Kafka 4.0 as the efficiency gains from larger batches typically result in similar or lower producer latency despite the increased linger."
+    ]
+  },
+  {
+    "question_id": "answer-3.8-disable-batching",
+    "version": "3.8",
+    "type": "direct",
+    "question": "How do I turn off batching completely?",
+    "expected_settings": [
+      "batch.size"
+    ],
+    "expected_answer": "Set batch.size to 0.",
+    "evidence": [
+      "a batch size of zero will disable batching entirely"
+    ]
+  },
+  {
+    "question_id": "answer-4.0-large-batch-downside",
+    "version": "4.0",
+    "type": "direct",
+    "question": "What is the downside of a very large batch.size?",
+    "expected_settings": [
+      "batch.size"
+    ],
+    "expected_answer": "It may waste memory, because a buffer of the full batch size is always allocated.",
+    "evidence": [
+      "A very large batch size may use memory a bit more wastefully as we will always allocate a buffer of the specified batch size"
+    ]
+  },
+  {
+    "question_id": "answer-4.0-record-over-batch-size",
+    "version": "4.0",
+    "type": "direct",
+    "question": "What happens to a record that is larger than batch.size?",
+    "expected_settings": [
+      "batch.size"
+    ],
+    "expected_answer": "The producer does not try to batch it.",
+    "evidence": [
+      "No attempt will be made to batch records larger than this size."
+    ]
+  },
+  {
+    "question_id": "answer-3.8-acks-1-loss",
+    "version": "3.8",
+    "type": "direct",
+    "question": "Can I lose data with acks=1?",
+    "expected_settings": [
+      "acks"
+    ],
+    "expected_answer": "Yes. The record is lost if the leader fails right after confirming it, before the followers have copied it.",
+    "evidence": [
+      "In this case should the leader fail immediately after acknowledging the record but before the followers have replicated it then the record will be lost."
+    ]
+  },
+  {
+    "question_id": "answer-4.0-acks-0-retry",
+    "version": "4.0",
+    "type": "direct",
+    "question": "If I use acks=0, will failed sends be retried?",
+    "expected_settings": [
+      "acks"
+    ],
+    "expected_answer": "No. The retries setting has no effect, because the client generally does not know about failures.",
+    "evidence": [
+      "the retries configuration will not take effect (as the client won't generally know of any failures)"
+    ]
+  },
+  {
+    "question_id": "answer-4.0-acks-minus-1",
+    "version": "4.0",
+    "type": "false-premise",
+    "question": "Why is acks=-1 the weakest setting?",
+    "expected_settings": [
+      "acks"
+    ],
+    "expected_answer": "It is not the weakest. acks=-1 is the same as acks=all, the strongest available guarantee.",
+    "evidence": [
+      "This is the strongest available guarantee. This is equivalent to the acks=-1 setting."
+    ]
+  },
+  {
+    "question_id": "answer-4.0-retry-forever",
+    "version": "4.0",
+    "type": "false-premise",
+    "question": "The default for retries is huge, so does the producer keep retrying forever?",
+    "expected_settings": [
+      "retries"
+    ],
+    "expected_answer": "No. The request fails when delivery.timeout.ms expires, even if retries are left.",
+    "evidence": [
+      "Produce requests will be failed before the number of retries has been exhausted if the timeout configured by delivery.timeout.ms expires first before successful acknowledgement."
+    ]
+  },
+  {
+    "question_id": "answer-4.0-buffer-hard-limit",
+    "version": "4.0",
+    "type": "false-premise",
+    "question": "Does buffer.memory limit all the memory the producer uses?",
+    "expected_settings": [
+      "buffer.memory"
+    ],
+    "expected_answer": "No. It is not a hard bound. Compression and in-flight requests use additional memory.",
+    "evidence": [
+      "is not a hard bound since not all memory the producer uses is used for buffering"
+    ]
+  },
+  {
+    "question_id": "answer-3.8-give-up-sooner",
+    "version": "3.8",
+    "type": "direct",
+    "question": "Should I lower retries to make the producer give up sooner?",
+    "expected_settings": [
+      "retries"
+    ],
+    "expected_answer": "Generally no. Leave retries unset and use delivery.timeout.ms to control retry behavior.",
+    "evidence": [
+      "Users should generally prefer to leave this config unset and instead use delivery.timeout.ms to control retry behavior."
+    ]
+  },
+  {
+    "question_id": "answer-3.8-send-too-fast",
+    "version": "3.8",
+    "type": "direct",
+    "question": "What happens when records are created faster than they can be sent?",
+    "expected_settings": [
+      "buffer.memory"
+    ],
+    "expected_answer": "The producer blocks for max.block.ms and then throws an exception.",
+    "evidence": [
+      "the producer will block for max.block.ms after which it will throw an exception"
+    ]
+  },
+  {
+    "question_id": "answer-3.8-retry-order",
+    "version": "3.8",
+    "type": "direct",
+    "question": "When can retries change the order of my records?",
+    "expected_settings": [
+      "retries"
+    ],
+    "expected_answer": "When enable.idempotence is false and max.in.flight.requests.per.connection is greater than 1.",
+    "evidence": [
+      "Allowing retries while setting enable.idempotence to false and max.in.flight.requests.per.connection to greater than 1 will potentially change the ordering of records"
+    ]
+  },
+  {
+    "question_id": "answer-4.0-compression-batching",
+    "version": "4.0",
+    "type": "direct",
+    "question": "Does batching affect how well compression works?",
+    "expected_settings": [
+      "compression.type"
+    ],
+    "expected_answer": "Yes. Full batches are compressed, so more batching means better compression.",
+    "evidence": [
+      "more batching means better compression"
+    ]
+  },
+  {
+    "question_id": "answer-3.8-idempotence-needs",
+    "version": "3.8",
+    "type": "multiple-settings",
+    "question": "What values of acks and retries does idempotence need?",
+    "expected_settings": [
+      "acks",
+      "retries"
+    ],
+    "expected_answer": "acks must be all, and retries must be greater than 0.",
+    "evidence": [
+      "enabling idempotence requires this config value to be 'all'",
+      "Enabling idempotence requires this config value to be greater than 0."
+    ]
+  },
+  {
+    "question_id": "answer-4.0-min-delivery-timeout",
+    "version": "4.0",
+    "type": "calculation",
+    "question": "If request.timeout.ms is 30000 and linger.ms is 5, what is the smallest delivery.timeout.ms I should use?",
+    "expected_settings": [
+      "delivery.timeout.ms"
+    ],
+    "expected_answer": "30005 ms. It should be at least the sum of request.timeout.ms and linger.ms.",
+    "evidence": [
+      "The value of this config should be greater than or equal to the sum of request.timeout.ms and linger.ms."
+    ]
+  },
+  {
+    "question_id": "answer-4.0-send-before-linger",
+    "version": "4.0",
+    "type": "calculation",
+    "question": "If linger.ms is 50 and a batch fills up after 10 ms, when is it sent?",
+    "expected_settings": [
+      "linger.ms"
+    ],
+    "expected_answer": "Immediately, at about 10 ms. A full batch does not wait for linger.ms.",
+    "evidence": [
+      "once we get batch.size worth of records for a partition it will be sent immediately regardless of this setting"
+    ]
+  }
+]

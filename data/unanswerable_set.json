@@ -1,0 +1,86 @@
+[
+  {
+    "question_id": "decline-4.0-session-timeout",
+    "version": "4.0",
+    "type": "similar-name",
+    "question": "What is the default value of session.timeout.ms?",
+    "reason": "session.timeout.ms is not in the data. 120000 belongs to delivery.timeout.ms and 30000 to request.timeout.ms."
+  },
+  {
+    "question_id": "decline-3.8-max-message-size",
+    "version": "3.8",
+    "type": "similar-name",
+    "question": "What is the maximum size of a request the producer can send?",
+    "reason": "The data has no limit for request size. 16384 is batch.size, which is not a request limit."
+  },
+  {
+    "question_id": "decline-4.0-max-block-default",
+    "version": "4.0",
+    "type": "mentioned-only",
+    "question": "What is the default value of max.block.ms?",
+    "reason": "buffer.memory mentions max.block.ms but does not give its default."
+  },
+  {
+    "question_id": "decline-4.0-idempotence-default",
+    "version": "4.0",
+    "type": "mentioned-only",
+    "question": "What is the default value of enable.idempotence?",
+    "reason": "acks and retries describe what idempotence needs, but not its default."
+  },
+  {
+    "question_id": "decline-3.8-in-flight-default",
+    "version": "3.8",
+    "type": "mentioned-only",
+    "question": "What is the default value of max.in.flight.requests.per.connection?",
+    "reason": "retries mentions this setting but does not give its default."
+  },
+  {
+    "question_id": "decline-3.8-replica-lag-default",
+    "version": "3.8",
+    "type": "mentioned-only",
+    "question": "What is the default value of replica.lag.time.max.ms?",
+    "reason": "request.timeout.ms mentions this broker setting but does not give its default. 30000 belongs to request.timeout.ms."
+  },
+  {
+    "question_id": "decline-3.8-other-version",
+    "version": "3.8",
+    "type": "other-version",
+    "question": "What is the default value of linger.ms in Kafka 4.0?",
+    "reason": "Only the 3.8 data is searched. Its default of 0 is not the answer for 4.0."
+  },
+  {
+    "question_id": "decline-4.0-fastest-codec",
+    "version": "4.0",
+    "type": "missing-detail",
+    "question": "Which compression type is the fastest?",
+    "reason": "The data lists the compression types but does not compare their speed."
+  },
+  {
+    "question_id": "decline-4.0-linger-speedup",
+    "version": "4.0",
+    "type": "missing-detail",
+    "question": "How much will throughput increase if I set linger.ms to 50?",
+    "reason": "The data says there are fewer requests and up to 50 ms more latency, but gives no throughput number."
+  },
+  {
+    "question_id": "decline-4.0-ssl",
+    "version": "4.0",
+    "type": "not-covered",
+    "question": "How do I configure SSL for Kafka?",
+    "reason": "The data does not cover security settings."
+  },
+  {
+    "question_id": "decline-4.0-consumer-group",
+    "version": "4.0",
+    "type": "not-covered",
+    "question": "How do I set the consumer group id?",
+    "reason": "The data covers producer settings only."
+  },
+  {
+    "question_id": "decline-4.0-pizza",
+    "version": "4.0",
+    "type": "unrelated",
+    "question": "How do I make a pizza?",
+    "reason": "Not about Kafka."
+  }
+]

@@ -4,69 +4,111 @@
     "question": "Which producer setting controls how long records may wait to be collected into a batch?",
     "version": "3.8",
     "expected_setting": "linger.ms",
-    "expected_chunk_id": "3.8:linger.ms:2"
+    "expected_chunk_id": "3.8:linger.ms:2",
+    "expected_answer": "linger.ms.",
+    "evidence": [
+      "the producer will wait for up to the given delay to allow other records to be sent"
+    ]
   },
   {
     "question_id": "kafka-4.0-retries",
     "question": "Which producer setting controls how many times a request may be retried after a temporary error?",
     "version": "4.0",
     "expected_setting": "retries",
-    "expected_chunk_id": "4.0:retries:1"
+    "expected_chunk_id": "4.0:retries:1",
+    "expected_answer": "retries.",
+    "evidence": [
+      "Setting a value greater than zero will cause the client to resend any record whose send fails with a potentially transient error."
+    ]
   },
   {
     "question_id": "kafka-4.0-linger-default",
     "question": "what is default value of linger.ms",
     "version": "4.0",
     "expected_setting": "linger.ms",
-    "expected_chunk_id": "4.0:linger.ms:2"
+    "expected_chunk_id": "4.0:linger.ms:2",
+    "expected_answer": "5 (5 ms).",
+    "evidence": [
+      "Default: 5"
+    ]
   },
   {
     "question_id": "kafka-4.0-message-not-lost",
     "question": "i want to make sure the message won't lose, all messages confirmed to be received.",
     "version": "4.0",
     "expected_setting": "acks",
-    "expected_chunk_id": "4.0:acks:2"
+    "expected_chunk_id": "4.0:acks:2",
+    "expected_answer": "Use acks=all. A confirmed record is not lost as long as at least one in-sync replica stays alive.",
+    "evidence": [
+      "This guarantees that the record will not be lost as long as at least one in-sync replica remains alive."
+    ]
   },
   {
     "question_id": "kafka-3.8-buffer-memory",
     "question": "How do I limit the memory used to hold messages that have not been sent yet?",
     "version": "3.8",
     "expected_setting": "buffer.memory",
-    "expected_chunk_id": "3.8:buffer.memory:1"
+    "expected_chunk_id": "3.8:buffer.memory:1",
+    "expected_answer": "Set buffer.memory, the total bytes the producer can use to hold records waiting to be sent.",
+    "evidence": [
+      "The total bytes of memory the producer can use to buffer records waiting to be sent to the server."
+    ]
   },
   {
     "question_id": "kafka-3.8-smaller-data",
     "question": "How can I make the data my producer sends smaller to save network bandwidth?",
     "version": "3.8",
     "expected_setting": "compression.type",
-    "expected_chunk_id": "3.8:compression.type:1"
+    "expected_chunk_id": "3.8:compression.type:1",
+    "expected_answer": "Set compression.type to gzip, snappy, lz4, or zstd. The default is none.",
+    "evidence": [
+      "Valid values are none, gzip, snappy, lz4, or zstd."
+    ]
   },
   {
     "question_id": "kafka-3.8-response-wait",
     "question": "How long does the client wait for the server to reply before it tries again?",
     "version": "3.8",
     "expected_setting": "request.timeout.ms",
-    "expected_chunk_id": "3.8:request.timeout.ms:1"
+    "expected_chunk_id": "3.8:request.timeout.ms:1",
+    "expected_answer": "Up to request.timeout.ms, which is 30000 ms (30 seconds) by default.",
+    "evidence": [
+      "the maximum amount of time the client will wait for the response of a request",
+      "Default: 30000 (30 seconds)"
+    ]
   },
   {
     "question_id": "kafka-3.8-linger-default",
     "question": "what is default value of linger.ms",
     "version": "3.8",
     "expected_setting": "linger.ms",
-    "expected_chunk_id": "3.8:linger.ms:2"
+    "expected_chunk_id": "3.8:linger.ms:2",
+    "expected_answer": "0 (no delay).",
+    "evidence": [
+      "Default: 0"
+    ]
   },
   {
     "question_id": "kafka-4.0-total-send-time",
     "question": "What is the longest total time before I know whether a message was sent successfully, including retries?",
     "version": "4.0",
     "expected_setting": "delivery.timeout.ms",
-    "expected_chunk_id": "4.0:delivery.timeout.ms:1"
+    "expected_chunk_id": "4.0:delivery.timeout.ms:1",
+    "expected_answer": "delivery.timeout.ms, which is 120000 ms (2 minutes) by default.",
+    "evidence": [
+      "An upper bound on the time to report success or failure after a call to send() returns.",
+      "Default: 120000 (2 minutes)"
+    ]
   },
   {
     "question_id": "kafka-4.0-small-groups",
     "question": "Can sending messages in very small groups slow down my producer?",
     "version": "4.0",
     "expected_setting": "batch.size",
-    "expected_chunk_id": "4.0:batch.size:1"
+    "expected_chunk_id": "4.0:batch.size:1",
+    "expected_answer": "Yes. A small batch size makes batching less common and may reduce throughput.",
+    "evidence": [
+      "A small batch size will make batching less common and may reduce throughput"
+    ]
   }
 ]

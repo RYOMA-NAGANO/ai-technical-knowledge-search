@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      # The current tests do not use the embedding model, so pytest is enough.
-      # Install requirements.txt instead once a test imports src.embedding.
+      # Only pytest is installed, to keep this fast. The retrieval tests need
+      # sentence-transformers, so they are skipped here and run locally.
       - run: python -m pip install "pytest>=8,<10"
       - run: python -m pytest -v
