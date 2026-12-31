@@ -36,7 +36,7 @@ The project was developed and run with Python 3.13 on Windows. No API key is nee
 Windows (PowerShell):
 
 ```powershell
-python -m venv .venv
+py -3.13 -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ```
