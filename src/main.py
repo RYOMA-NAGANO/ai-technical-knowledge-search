@@ -9,6 +9,7 @@ from src.embedding import embed_texts, load_index, load_model, save_index
 from src.evaluation import check_golden_set, hit_rate_at_k
 from src.ingestion import load_sections
 from src.retrieval import retrieve
+from src.sections import expand_to_sections
 from src.setting_names import check_coverage, find_setting_names
 
 
@@ -43,6 +44,7 @@ def search() -> None:
         return
 
     chunks, embeddings = load_index(INDEX_FOLDER)
+    sections = load_sections(sorted(RAW_FOLDER.glob("*.json")))
     model = load_model()
     available_versions = sorted({chunk["version"] for chunk in chunks})
 
@@ -84,11 +86,12 @@ def search() -> None:
             )
             continue
 
-        print("\nClosest passages. They may not answer your question.")
-        for rank, result in enumerate(results, start=1):
-            print(f"\n{rank}. {result['chunk_id']} (score={result['score']:.4f})")
-            print(result["text"])
-            print(f"Source: {result['source_url']}")
+        print("\nClosest sections. They may not answer your question.")
+        for rank, section in enumerate(expand_to_sections(results, sections), start=1):
+            found_by = ", ".join(section["chunk_ids"])
+            print(f"\n{rank}. score={section['score']:.4f}, found by {found_by}")
+            print(section["text"])
+            print(f"Source: {section['source_url']}")
 
 
 def evaluate() -> None:

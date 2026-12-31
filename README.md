@@ -17,7 +17,8 @@ Indexing (run once)
 Searching (every question)
   version + question -> keep only that version's chunks
                      -> embed the question
-                     -> cosine similarity -> top 5 passages with source links
+                     -> cosine similarity -> top 5 passages
+                     -> their full sections with source links
 ```
 
 | Module | What it does |
@@ -26,6 +27,7 @@ Searching (every question)
 | `src/chunking.py` | Keeps short sections whole and splits sections longer than 1,200 characters at line or sentence ends |
 | `src/embedding.py` | Turns text into normalized 384-number vectors with `all-MiniLM-L6-v2`, and saves or loads the index |
 | `src/retrieval.py` | Filters by version, then ranks the remaining chunks by cosine similarity |
+| `src/sections.py` | Shows the full official section for each setting found |
 | `src/setting_names.py` | Finds setting names in a question and checks whether the data covers them |
 | `src/evaluation.py` | Checks the golden set labels and calculates Hit@K |
 | `src/main.py` | Command-line entry point |
@@ -84,8 +86,11 @@ Enter a version and a question. Type `exit` to quit. Shortened example:
 Kafka version (or 'exit'): 4.0
 English question (or 'exit'): what is default value of linger.ms
 
-1. 4.0:linger.ms:2 (score=0.5090)
+Closest sections. They may not answer your question.
+
+1. score=0.5090, found by 4.0:linger.ms:2, 4.0:linger.ms:1
 linger.ms
+...
 Default: 5
 ...
 Source: https://kafka.apache.org/40/configuration/producer-configs/#producerconfigs_linger.ms
@@ -124,7 +129,7 @@ These numbers come from a small test. With only 10 questions, one question chang
 ## Known Limitations
 
 - **Different wording lowers the ranking.** A question about making data "smaller" ranks `compression.type` 4th. Asking how to "compress" the data ranks it 1st.
-- **Splitting can separate a setting from its key evidence.** In one test, `acks` part 1 ranked 2nd, while the labeled passage in part 2 ranked 6th.
+- **Splitting can separate a setting from its key evidence.** In one test, `acks` part 1 ranked 2nd, while the labeled passage in part 2 ranked 6th. Search now shows the full section when any part is found, but Hit@K still measures the separate parts.
 - **Some unanswerable questions still return results.** The minimum score (0.20, provisional) only blocks clearly unrelated questions. A question about a similar setting that is not in the corpus can still score high.
 - **Chunk size is measured in characters, but the model limit is 256 tokens.** Check token counts again when adding settings.
 - **There are no automated tests yet.**
