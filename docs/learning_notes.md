@@ -78,8 +78,171 @@ Unavailable version: searching `9.9` returned no results and did not use another
 - **Cause (a guess, not tested yet):** Both settings are about batching. One controls how long to wait, and the other controls how much fits in a batch. Their source texts also mention each other.
 - **Decision:** The correct answer is still in the top 5, so I made no change for now.
 
-### Problem 8: Unrelated questions still return results (not solved)
+### Problem 8: Questions without an answer still return results (partly solved)
+
 
 - **What happened:** Asking 4.0 "How do I make a pizza?" still returned 5 Kafka settings. The highest score was only 0.1014.
-- **Cause:** Top-K only sorts the results and keeps the first few. It does not check whether the scores are high enough.
-- **Possible improvement:** Set a minimum score, but choose it with more test data instead of one or two examples.
+- **Cause:** Similarity shows whether a passage looks like the question, not whether it contains the answer. Top-K only sorts the results, so there is always a first result.
+
+**Step 1: Check whether a minimum score is enough**
+
+I compared the top score of the 10 golden questions with 8 questions the data cannot answer.
+
+| Question (4.0) | Top score | First result |
+|---|---|---|
+| How do I make a pizza? | 0.101 | `compression.type` |
+| Golden question about not losing messages (answerable) | 0.362 | `delivery.timeout.ms` |
+| What is the default value of max.block.ms? | 0.491 | `buffer.memory` |
+| What is the default value of session.timeout.ms? | 0.534 | `delivery.timeout.ms` |
+
+Two questions without an answer scored higher than a question with an answer. No single minimum score can separate the two groups:
+
+- A minimum of 0.35 kept all 10 golden questions, but let these two through.
+- A minimum of 0.54 blocked all 8, but also rejected 6 of the 10 golden questions.
+
+**Step 2: Choose the minimum score**
+
+I tested 38 questions the data can answer (including the golden set) and 24 questions that are not about Kafka.
+
+| Type | Questions | Top score range |
+|---|---|---|
+| Answerable | 38 | 0.251 to 0.667 |
+| Not about Kafka | 24 | -0.001 to 0.479 |
+
+| Minimum score | Answerable rejected (38) | Unrelated blocked (24) |
+|---|---|---|
+| 0.10 | 0 | 13 |
+| 0.15 | 0 | 18 |
+| 0.18 | 0 | 20 |
+| **0.20** | **0** | **21** |
+| 0.25 | 0 | 22 |
+| 0.26 | 2 | 22 |
+| 0.30 | 4 | 22 |
+| 0.35 | 6 | 22 |
+
+**Decision: 0.20.** The rule is to never reject an answerable question first, then block as many unrelated ones as possible.
+
+- **Result:** 0.20 rejected 0 of 38 answerable questions and blocked 21 of 24 unrelated ones.
+- **Why not higher:** From 0.26, answerable questions are rejected. 0.35 kept the whole golden set in Step 1, but rejects 6 of these 38 questions.
+- **Why not 0.25:** It blocks one more unrelated question, but the lowest answerable score is 0.2512, only about 0.001 above it. A small change in wording could cause a wrong rejection. 0.20 leaves a margin of about 0.05.
+- **Why not lower:** 0.15 blocks only 18 unrelated questions and does not save any answerable one.
+- **Limit:** 0.20 is a safe choice, not a proven best value. Some of these questions were also used to choose it, so this is not an independent test.
+- **Where:** The check is in `search()`, not in `retrieve()`. `evaluate()` also calls `retrieve()`, so filtering there would mix the minimum score into Hit@K. Hit@1 and Hit@5 did not change.
+
+**Step 3: Check the setting name**
+
+The minimum score cannot catch `session.timeout.ms` or `max.block.ms`, so `src/setting_names.py` finds setting names in the question and looks for them in the chosen version.
+
+| Result | Example (4.0) | What the program does |
+|---|---|---|
+| Has its own section | `LINGER_MS_CONFIG`, read as `linger.ms` | Shows results normally |
+| Only mentioned in another section | `max.block.ms`, `enable.idempotence` | Says that other sections only mention it |
+| Not in the data | `session.timeout.ms` | Says that it does not appear in the data |
+
+- **Decision:** This check only gives a hint and never blocks results, because a word such as `node.js` also looks like a setting name.
+- **Tests:** `tests/test_setting_names.py` checks the spellings, the three results, and that `timeout.ms` does not match `request.timeout.ms`.
+
+**What is still not solved**
+
+- Most of these questions were written by AI. 0.20 still needs a test with questions from real users, and must be measured again if the model or the chunks change.
+- Some unrelated questions still pass, such as setting an HTTP timeout in JavaScript (0.479), because they share words with Kafka settings.
+- Only the first result is checked. For `enable.idempotence`, results 3 to 5 scored below 0.09 but were still shown.
+- Questions that use a concept instead of a setting name, such as SSL, get no hint.
+- The program knows that `max.block.ms` is mentioned, but not that its default value is missing. Something has to read the passage to decide this, so I plan to handle it in the LLM step.
+
+**All test questions and scores**
+
+There are 73 questions. Each score is the top score for that question. Questions without a version were tested on 4.0.
+
+<details>
+<summary>Show all questions</summary>
+
+Answerable: 38
+
+| Top score | First result | Question |
+|---|---|---|
+| 0.667 | `delivery.timeout.ms` | How long until a send is reported as failed? |
+| 0.634 | `compression.type` | Is anything compressed by default? |
+| 0.616 | `retries` | [4.0] Which producer setting controls how many times a request may be retried after a temporary error? |
+| 0.608 | `linger.ms` | [3.8] Which producer setting controls how long records may wait to be collected into a batch? |
+| 0.606 | `batch.size` | How big can one batch get? |
+| 0.583 | `batch.size` | Do big batches waste memory? |
+| 0.576 | `buffer.memory` | Does the producer use exactly the memory I give it? |
+| 0.573 | `request.timeout.ms` | [3.8] How long does the client wait for the server to reply before it tries again? |
+| 0.562 | `buffer.memory` | What happens when the producer runs out of memory? |
+| 0.545 | `linger.ms` | [3.8] what is default value of linger.ms |
+| 0.543 | `delivery.timeout.ms` | How many times will it try again if sending fails? |
+| 0.529 | `compression.type` | Can I use gzip or zstd? |
+| 0.524 | `linger.ms` | Does waiting longer before sending help with throughput? |
+| 0.509 | `linger.ms` | [4.0] what is default value of linger.ms |
+| 0.506 | `linger.ms` | [4.0] Can sending messages in very small groups slow down my producer? |
+| 0.499 | `delivery.timeout.ms` | [4.0] What is the longest total time before I know whether a message was sent successfully, including retries? |
+| 0.489 | `retries` | Could a retry mess up the order of my records? |
+| 0.486 | `acks` | Will the leader wait for the followers? |
+| 0.479 | `compression.type` | Does batching make compression work better? |
+| 0.459 | `linger.ms` | Should I add a small delay to improve throughput? |
+| 0.442 | `batch.size` | What if a batch never fills up? |
+| 0.432 | `buffer.memory` | [3.8] How can I make the data my producer sends smaller to save network bandwidth? |
+| 0.422 | `buffer.memory` | [3.8] How do I limit the memory used to hold messages that have not been sent yet? |
+| 0.400 | `acks` | What do I lose if only the leader confirms? |
+| 0.392 | `request.timeout.ms` | How long do we wait for a reply? |
+| 0.389 | `batch.size` | Can I turn off batching? |
+| 0.386 | `delivery.timeout.ms` | Can I send without waiting for any confirmation? |
+| 0.384 | `retries` | Should I change the number of retries myself? |
+| 0.381 | `acks` | What happens if the broker never answers? |
+| 0.365 | `compression.type` | Which codecs are supported for shrinking messages? |
+| 0.362 | `delivery.timeout.ms` | [4.0] i want to make sure the message won't lose, all messages confirmed to be received. |
+| 0.354 | `request.timeout.ms` | Is it safe to not wait for replicas? |
+| 0.327 | `delivery.timeout.ms` | My sends are blocking, why? |
+| 0.317 | `acks` | When does the producer give up? |
+| 0.299 | `delivery.timeout.ms` | Why might my messages arrive out of order? |
+| 0.296 | `compression.type` | What's the safest option so I don't lose data? |
+| 0.255 | `retries` | What could cause duplicate messages? |
+| 0.251 | `delivery.timeout.ms` | My app is running out of space for unsent messages, what should I change? |
+
+Not about Kafka: 24
+
+| Top score | First result | Question |
+|---|---|---|
+| 0.479 | `request.timeout.ms` | How do I set a timeout for an HTTP request in JavaScript? |
+| 0.378 | `buffer.memory` | How much memory does my laptop need? |
+| 0.249 | `delivery.timeout.ms` | How do I send a large package by mail? |
+| 0.186 | `request.timeout.ms` | How long should I boil an egg? |
+| 0.173 | `delivery.timeout.ms` | How long is the flight to Tokyo? |
+| 0.163 | `batch.size` | How do I reduce the size of a photo? |
+| 0.138 | `request.timeout.ms` | How many lives do I get in this game? |
+| 0.123 | `compression.type` | What will the weather be tomorrow? |
+| 0.115 | `batch.size` | When does the next train to Kyoto leave? |
+| 0.113 | `compression.type` | What is a good pasta recipe? |
+| 0.101 | `compression.type` | How do I make a pizza? |
+| 0.091 | `compression.type` | How do I fix a flat tire? |
+| 0.087 | `acks` | How do I reset my email password? |
+| 0.083 | `acks` | How do I reverse a list in Python? |
+| 0.079 | `buffer.memory` | How do I book a hotel? |
+| 0.076 | `buffer.memory` | Why is the sky blue? |
+| 0.073 | `linger.ms` | How can I learn Spanish quickly? |
+| 0.056 | `acks` | Who won the football match? |
+| 0.040 | `acks` | How do I center a div in CSS? |
+| 0.027 | `buffer.memory` | How do I write a SQL join? |
+| 0.012 | `batch.size` | How much does a gym cost? |
+| 0.005 | `compression.type` | What is the best way to learn guitar? |
+| 0.003 | `compression.type` | What is the capital of France? |
+| -0.001 | `request.timeout.ms` | How do I install Docker? |
+
+About Kafka, but the answer is not in the data: 11
+
+| Top score | First result | Question |
+|---|---|---|
+| 0.534 | `delivery.timeout.ms` | What is the default value of session.timeout.ms? |
+| 0.491 | `buffer.memory` | What is the default value of max.block.ms? |
+| 0.398 | `buffer.memory` | What is the default of max.poll.records? |
+| 0.369 | `buffer.memory` | How do I use transactions in the producer? |
+| 0.343 | `batch.size` | What is the default number of partitions for a topic? |
+| 0.331 | `acks` | What does enable.idempotence do? |
+| 0.326 | `acks` | How do I enable idempotence in the producer? |
+| 0.317 | `linger.ms` | How do I configure SSL for Kafka? |
+| 0.244 | `acks` | How do I set the consumer group id? |
+| 0.187 | `request.timeout.ms` | What is bootstrap.servers? |
+| -0.002 | `compression.type` | How do I create a topic? |
+
+</details>

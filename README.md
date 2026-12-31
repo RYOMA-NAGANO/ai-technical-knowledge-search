@@ -26,6 +26,7 @@ Searching (every question)
 | `src/chunking.py` | Keeps short sections whole and splits sections longer than 1,200 characters at line or sentence ends |
 | `src/embedding.py` | Turns text into normalized 384-number vectors with `all-MiniLM-L6-v2`, and saves or loads the index |
 | `src/retrieval.py` | Filters by version, then ranks the remaining chunks by cosine similarity |
+| `src/setting_names.py` | Finds setting names in a question and checks whether the data covers them |
 | `src/evaluation.py` | Checks the golden set labels and calculates Hit@K |
 | `src/main.py` | Command-line entry point |
 
@@ -124,7 +125,7 @@ These numbers come from a small test. With only 10 questions, one question chang
 
 - **Different wording lowers the ranking.** A question about making data "smaller" ranks `compression.type` 4th. Asking how to "compress" the data ranks it 1st.
 - **Splitting can separate a setting from its key evidence.** In one test, `acks` part 1 ranked 2nd, while the labeled passage in part 2 ranked 6th.
-- **Unrelated questions still return results.** There is no minimum score yet.
+- **Some unanswerable questions still return results.** The minimum score (0.20, provisional) only blocks clearly unrelated questions. A question about a similar setting that is not in the corpus can still score high.
 - **Chunk size is measured in characters, but the model limit is 256 tokens.** Check token counts again when adding settings.
 - **There are no automated tests yet.**
 

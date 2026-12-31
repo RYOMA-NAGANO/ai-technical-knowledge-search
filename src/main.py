@@ -9,11 +9,16 @@ from src.embedding import embed_texts, load_index, load_model, save_index
 from src.evaluation import check_golden_set, hit_rate_at_k
 from src.ingestion import load_sections
 from src.retrieval import retrieve
+from src.setting_names import check_coverage, find_setting_names
 
 
 RAW_FOLDER = Path("data/raw")
 INDEX_FOLDER = Path("data/processed")
 GOLDEN_SET_PATH = Path("data/golden_set.json")
+
+# Only blocks clearly unrelated questions. This is a provisional value for the
+# current model and chunks; measure it again if either one changes.
+MIN_SCORE = 0.20
 
 
 def rebuild_index() -> None:
@@ -58,6 +63,28 @@ def search() -> None:
             print("Available versions:", ", ".join(available_versions))
             continue
 
+        # Only give a hint: a dotted word such as node.js may not be a setting.
+        version_chunks = [chunk for chunk in chunks if chunk["version"] == version]
+        for name in find_setting_names(query):
+            coverage = check_coverage(name, version_chunks)
+            if coverage == "mentioned":
+                print(
+                    f"[Data check] '{name}' has no section of its own in the Kafka "
+                    f"{version} data. Other sections only mention it."
+                )
+            elif coverage == "missing":
+                print(f"[Data check] '{name}' does not appear in the Kafka {version} data.")
+
+        # Results are sorted, so the first one has the highest score.
+        best_score = results[0]["score"]
+        if best_score < MIN_SCORE:
+            print(
+                f"No relevant passages found "
+                f"(best score {best_score:.4f}, minimum {MIN_SCORE:.2f})."
+            )
+            continue
+
+        print("\nClosest passages. They may not answer your question.")
         for rank, result in enumerate(results, start=1):
             print(f"\n{rank}. {result['chunk_id']} (score={result['score']:.4f})")
             print(result["text"])
