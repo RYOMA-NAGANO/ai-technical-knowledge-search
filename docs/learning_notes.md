@@ -246,3 +246,37 @@ About Kafka, but the answer is not in the data: 11
 | -0.002 | `compression.type` | How do I create a topic? |
 
 </details>
+
+## Session: 2027-01-01 — Evidence IDs and Citation Checks
+
+This is the first step of phase 2. `src/evidence.py` prepares for LLM answers, but no LLM is connected yet and `src/main.py` does not use it. The code was written with AI assistance and tested with handwritten answers.
+
+| Function | When it will run | What it does |
+|---|---|---|
+| `build_evidence` | After retrieval, before the LLM | Numbers the retrieved chunks `S1`, `S2`, ... in rank order, and keeps each chunk's ID, version, text, and source URL |
+| `check_citations` | After the LLM answers | Returns a list of citation problems. An empty list means none were found |
+
+The LLM will only write `[S1]`. The program looks up the real source URL, so the link does not depend on the LLM.
+
+For "what is default value of linger.ms", 4.0 gave 5 pieces of evidence, and `S1` was `4.0:linger.ms:2`. Version 9.9 gave none, so the program will be able to refuse before calling the LLM.
+
+### Problem 9: A correct refusal looks like a missing citation
+
+- **What happened:** An answer without a citation should be reported. But when the LLM correctly says the evidence is not enough, that reply has no citation either.
+- **Options:** Look for words such as "I don't know", or make the LLM reply with a fixed marker.
+- **Decision:** I chose a fixed marker, `INSUFFICIENT_EVIDENCE`. Searching for words can miss some refusals, or treat a normal answer as a refusal.
+- **Trade-off:** It only works if the LLM follows the instruction, so the prompt must state it clearly.
+
+### Problem 10: An answer can refuse and answer at the same time
+
+- **What happened:** I expected `INSUFFICIENT_EVIDENCE. The default is 5 [S1].` to count as a refusal. In the first version of the code, it passed as a normal answer.
+- **Cause:** The code used `==`, which compares the whole answer with the marker. The extra text made them different, so the code went on to check `[S1]`, which was valid.
+- **Solution:** If the marker appears together with other text, the answer is reported as invalid. The code checks for an exact refusal first, so a correct refusal still passes.
+
+### Problem 11: A real citation does not prove the claim
+
+- **What happened:** If `S1` says `Default: 5` and the answer says "The default is 0 [S1]", the check finds no problem.
+- **Cause:** The code checks that the ID was supplied and that its version is correct. It does not understand what the passage says.
+- **Decision:** I kept this as a known limit, and a test in `tests/test_evidence.py` records it. Whether a passage supports the claim must be checked by hand against the source text during evaluation.
+
+**Not done yet:** What the program should do when a problem is found, such as trying again or showing an error. This will be decided when the LLM is connected.
