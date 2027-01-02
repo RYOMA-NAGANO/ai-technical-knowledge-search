@@ -59,6 +59,7 @@ def test_llm_failure_is_an_error_not_a_refusal():
 
     assert result["status"] == "error"
     assert result["problems"] == ["Ollama is not running"]
+    assert result["llm_seconds"] is not None  # Needed to recognize a timeout.
 
 
 def fake_ollama(monkeypatch, body: bytes) -> None:

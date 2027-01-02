@@ -1,6 +1,7 @@
 """Ask a local LLM to answer a question from numbered evidence."""
 
 import json
+import time
 import urllib.request
 from typing import Any, Callable, Mapping
 
@@ -80,22 +81,35 @@ def answer_question(
     evidence: Mapping[str, Mapping[str, Any]],
     ask_llm: Callable[[list[dict[str, str]]], str] = generate,
 ) -> dict[str, Any]:
-    """Return the status, the LLM's raw answer, and any problems.
+    """Return the status, the LLM's raw answer, any problems, and debug details.
 
     The status is one of:
     "answered": passed the citation checks, which do not prove it is correct
     "refused":  the evidence is missing or not enough
     "invalid":  the answer broke the citation rules, so do not show it as an answer
     "error":    the LLM failed, which says nothing about the evidence
+
+    "messages" and "llm_seconds" are None when the LLM was not asked.
     """
+    result = {
+        "status": "refused",
+        "answer": None,
+        "problems": [],
+        "messages": None,
+        "llm_seconds": None,
+    }
     # For example, an unsupported version. Without evidence, never ask the LLM.
     if not evidence:
-        return {"status": "refused", "answer": None, "problems": []}
+        return result
 
+    result["messages"] = build_messages(question, version, evidence)
+    start = time.perf_counter()
     try:
-        answer = ask_llm(build_messages(question, version, evidence))
+        answer = ask_llm(result["messages"])
     except GenerationError as error:
-        return {"status": "error", "answer": None, "problems": [str(error)]}
+        result["llm_seconds"] = time.perf_counter() - start
+        return {**result, "status": "error", "problems": [str(error)]}
+    result["llm_seconds"] = time.perf_counter() - start
 
     problems = check_citations(answer, evidence, version)
     if problems:
@@ -104,4 +118,4 @@ def answer_question(
         status = "refused"
     else:
         status = "answered"
-    return {"status": status, "answer": answer, "problems": problems}
+    return {**result, "status": status, "answer": answer, "problems": problems}

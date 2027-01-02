@@ -283,7 +283,7 @@ What the program does when a problem is found is decided in Problem 13.
 
 ## Session: 2027-01-01 — Connecting a Local LLM
 
-`src/generation.py` sends the question and the numbered passages to a local LLM, then returns one of four statuses: `answered`, `refused`, `invalid`, or `error`. It is not connected to `src/main.py` yet. The code was written with AI assistance.
+`src/generation.py` sends the question and the numbered passages to a local LLM, then returns one of four statuses: `answered`, `refused`, `invalid`, or `error`. `python -m src.main --ask` runs the whole flow. The code was written with AI assistance.
 
 **Settings:** Ollama 0.40.26, `qwen3:8b` (ID `500a1f067a9f`, 5.2 GB), temperature 0, context limit 8192 tokens, thinking off. Each question below was run only once or twice, so these are observations, not scores.
 
@@ -328,3 +328,30 @@ The first two rows used different settings, so they are not a controlled compari
 - **What was missing:** The answer did not say that the record is safe only "as long as at least one in-sync replica remains alive".
 - **What it shows:** This connects Problem 5 (key evidence outside the top 5) and Problem 11 (a real citation does not prove the claim). A mostly correct answer can still be unsupported and incomplete.
 - **Next test:** Give the model the full sections from `src/sections.py` and compare the two answers. This is experiment E2.
+
+### Debug mode: see which step caused a bad answer
+
+`python -m src.main --ask --debug` shows the retrieved chunks with scores, the exact LLM input, the raw reply, the cited IDs, and the time for retrieval and the LLM. It also saves each question to `data/processed/traces.jsonl`, which is not stored in Git.
+
+- **Why I need it:** `[answered]` only means that the citation IDs exist and the version is correct. Official documents make an answer possible to check, but the model can still miss a passage, misread it, or add something from its own memory.
+- **What it showed:** For the question in Problem 14, `4.0:acks:2` was not in the five chunks sent to the model. The problem started in retrieval, before the model wrote anything.
+
+### Problem 15: The wording of the question changed the evidence and the answer
+
+- **What I predicted:** For "Can I lose data with acks=1?" (4.0), `4.0:acks:2` would not be in the top 5, and the source text would not support the answer.
+- **What happened:** Both predictions were wrong. `4.0:acks:2` ranked 2nd (0.3822). The model answered that data can be lost if the leader fails before the followers have copied the record, and the cited passage says this.
+
+| Question (4.0) | Rank of `acks:2` | Answer |
+|---|---|---|
+| i want to make sure the message won't lose, all messages confirmed to be received. | 6, not sent to the model | Partly unsupported, and a condition was missing |
+| Can I lose data with acks=1? | 2, sent to the model | Correct and supported |
+
+- **Possible cause (not tested):** The second question contains the name `acks`. Every split chunk repeats its setting name (Problem 2), so `acks:2` also contains it.
+- **What it shows:** The model and the program were the same. Only the question and the retrieved passages changed. Users may not know the setting name, so the first kind of question still matters. Experiment E3 will test different wordings of the same question.
+
+### Problem 16: A split chunk can be misleading on its own
+
+- **What happened:** `4.0:acks:2` starts with "In this case should the leader fail immediately after acknowledging the record...". "This case" means `acks=1`, but that sentence is at the end of `4.0:acks:1`.
+- **Why it matters:** The top of `acks:2` says `Default: all`, so a reader who sees only this chunk could think the record is lost with `acks=all`. That is the opposite of the real meaning.
+- **In this test:** The model received both chunks and understood them correctly, but it cited only `[S2]`. Citing `[S1][S2]` would be more complete, because `S2` alone does not say which case it describes.
+- **Next test (E2):** Send the full section instead of separate chunks, and compare the answers, context size, and time.

@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Iterator, Mapping, Sequence
 
@@ -12,7 +14,7 @@ from src.chunking import chunk_sections
 from src.embedding import embed_texts, load_index, load_model, save_index
 from src.evaluation import check_golden_set, hit_rate_at_k
 from src.evidence import CITATION_PATTERN, build_evidence
-from src.generation import answer_question, generate
+from src.generation import LLM_NAME, LLM_OPTIONS, answer_question, generate
 from src.ingestion import load_sections
 from src.retrieval import retrieve
 from src.sections import expand_to_sections
@@ -22,6 +24,7 @@ from src.setting_names import check_coverage, find_setting_names
 RAW_FOLDER = Path("data/raw")
 INDEX_FOLDER = Path("data/processed")
 GOLDEN_SET_PATH = Path("data/golden_set.json")
+TRACE_PATH = Path("data/processed/traces.jsonl")
 
 # Only blocks clearly unrelated questions. This is a provisional value for the
 # current model and chunks; measure it again if either one changes.
@@ -119,19 +122,38 @@ def get_answer(
     embeddings: np.ndarray,
     model: SentenceTransformer,
     ask_llm: Callable[[list[dict[str, str]]], str] = generate,
-) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
-    """Retrieve evidence, ask the LLM, and return the result and the evidence."""
+) -> dict[str, Any]:
+    """Retrieve evidence, ask the LLM, and return a record of every step."""
+    start = time.perf_counter()
     results = retrieve(question, version, chunks, embeddings, model)
+    retrieval_seconds = time.perf_counter() - start
+    # Keep the ranking even if the minimum score rejects it below.
+    retrieved = [
+        {"chunk_id": result["chunk_id"], "score": result["score"]} for result in results
+    ]
+
     # Clearly unrelated passages are not evidence, so the LLM is not asked.
     if results and results[0]["score"] < MIN_SCORE:
         results = []
     evidence = build_evidence(results)
-    return answer_question(question, version, evidence, ask_llm), evidence
+    return {
+        "question": question,
+        "version": version,
+        "retrieved": retrieved,
+        "retrieval_seconds": retrieval_seconds,
+        "evidence": evidence,
+        "llm": {"model": LLM_NAME, **LLM_OPTIONS},
+        **answer_question(question, version, evidence, ask_llm),
+    }
 
 
-def format_result(
-    result: Mapping[str, Any], evidence: Mapping[str, Mapping[str, Any]]
-) -> str:
+def find_cited_ids(answer: str | None) -> list[str]:
+    """Return each cited evidence ID once, in order."""
+    # dict.fromkeys removes repeated IDs but keeps their order.
+    return list(dict.fromkeys(CITATION_PATTERN.findall(answer or "")))
+
+
+def format_result(result: Mapping[str, Any]) -> str:
     """Return the text to show the user. Only a checked answer is shown."""
     if result["status"] == "refused":
         return "Not enough evidence in the Kafka documents to answer this question."
@@ -142,14 +164,44 @@ def format_result(
         return f"Error: {'; '.join(result['problems'])}"
 
     lines = [result["answer"], "", "Sources:"]
-    # dict.fromkeys removes repeated IDs but keeps their order.
-    for evidence_id in dict.fromkeys(CITATION_PATTERN.findall(result["answer"])):
-        item = evidence[evidence_id]
+    for evidence_id in find_cited_ids(result["answer"]):
+        item = result["evidence"][evidence_id]
         lines.append(f"[{evidence_id}] {item['chunk_id']} {item['source_url']}")
     return "\n".join(lines)
 
 
-def ask() -> None:
+def format_debug(result: Mapping[str, Any]) -> str:
+    """Return what happened at each step, for finding the cause of a bad answer."""
+    evidence_ids = {item["chunk_id"]: key for key, item in result["evidence"].items()}
+    lines = ["--- Debug: retrieved chunks ---"]
+    for rank, item in enumerate(result["retrieved"], start=1):
+        label = evidence_ids.get(item["chunk_id"], "not sent to the LLM")
+        lines.append(f"{rank}. {item['chunk_id']} ({item['score']:.4f}) {label}")
+
+    if result["messages"] is None:
+        lines.append("--- Debug: the LLM was not asked ---")
+    else:
+        for message in result["messages"]:
+            lines += [f"--- Debug: LLM input ({message['role']}) ---", message["content"]]
+        lines += ["--- Debug: LLM raw output ---", str(result["answer"])]
+        cited = ", ".join(find_cited_ids(result["answer"])) or "none"
+        lines.append(f"--- Debug: cited {cited} ---")
+
+    times = f"retrieval {result['retrieval_seconds']:.2f} s"
+    if result["llm_seconds"] is not None:
+        times += f", LLM {result['llm_seconds']:.2f} s"
+    lines.append(f"--- Debug: {times} ---")
+    return "\n".join(lines)
+
+
+def save_trace(result: Mapping[str, Any], path: Path) -> None:
+    """Add one question's record to the file, as one line of JSON."""
+    record = {"time": datetime.now().isoformat(timespec="seconds"), **result}
+    with path.open("a", encoding="utf-8") as file:
+        file.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def ask(debug: bool = False) -> None:
     """Answer each question with the LLM, using only retrieved evidence."""
     if not index_exists():
         return
@@ -163,9 +215,13 @@ def ask() -> None:
             print(f"Kafka version '{version}' is not supported.")
             print("Available versions:", ", ".join(available_versions))
             continue
-        result, evidence = get_answer(question, version, chunks, embeddings, model)
+        result = get_answer(question, version, chunks, embeddings, model)
+        if debug:
+            print(f"\n{format_debug(result)}")
+            save_trace(result, TRACE_PATH)
+            print(f"Saved to: {TRACE_PATH}")
         print(f"\n[{result['status']}]")
-        print(format_result(result, evidence))
+        print(format_result(result))
 
 
 def evaluate() -> None:
@@ -219,7 +275,14 @@ def main() -> None:
         action="store_true",
         help="answer questions with a local LLM (needs Ollama)",
     )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="with --ask: show every step and save it to data/processed/traces.jsonl",
+    )
     args = parser.parse_args()
+    if args.debug and not args.ask:
+        parser.error("--debug only works with --ask")
 
     if args.rebuild_index:
         rebuild_index()
@@ -230,7 +293,7 @@ def main() -> None:
         return
 
     if args.ask:
-        ask()
+        ask(args.debug)
         return
 
     search()
