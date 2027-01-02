@@ -249,7 +249,7 @@ About Kafka, but the answer is not in the data: 11
 
 ## Session: 2027-01-01 — Evidence IDs and Citation Checks
 
-This is the first step of phase 2. `src/evidence.py` prepares for LLM answers, but no LLM is connected yet and `src/main.py` does not use it. The code was written with AI assistance and tested with handwritten answers.
+This is the first step of phase 2. `src/evidence.py` prepares for LLM answers and checks them. The code was written with AI assistance and first tested with handwritten answers. The next session connects a real LLM.
 
 | Function | When it will run | What it does |
 |---|---|---|
@@ -279,4 +279,52 @@ For "what is default value of linger.ms", 4.0 gave 5 pieces of evidence, and `S1
 - **Cause:** The code checks that the ID was supplied and that its version is correct. It does not understand what the passage says.
 - **Decision:** I kept this as a known limit, and a test in `tests/test_evidence.py` records it. Whether a passage supports the claim must be checked by hand against the source text during evaluation.
 
-**Not done yet:** What the program should do when a problem is found, such as trying again or showing an error. This will be decided when the LLM is connected.
+What the program does when a problem is found is decided in Problem 13.
+
+## Session: 2027-01-01 — Connecting a Local LLM
+
+`src/generation.py` sends the question and the numbered passages to a local LLM, then returns one of four statuses: `answered`, `refused`, `invalid`, or `error`. It is not connected to `src/main.py` yet. The code was written with AI assistance.
+
+**Settings:** Ollama 0.40.26, `qwen3:8b` (ID `500a1f067a9f`, 5.2 GB), temperature 0, context limit 8192 tokens, thinking off. Each question below was run only once or twice, so these are observations, not scores.
+
+### Problem 12: The LLM gave a wrong answer with confidence
+
+- **What I predicted:** Without any passages, the model would answer 5 and sound sure.
+- **What happened:** I asked "What is the default value of linger.ms in Kafka 4.0?" It sounded sure, but answered **1 ms**. The official value is 5. It also said the value was not changed in 4.0, but the source text says it changed from 0 to 5.
+- **What surprised me:** While thinking, it wrote "I'm not sure" several times. The final answer did not mention any doubt. A confident tone does not mean the answer is correct.
+
+The same question with different conditions:
+
+| Conditions | Version | Answer |
+|---|---|---|
+| No passages, thinking on, default settings | 4.0 | 1 ms (wrong) |
+| No passages, thinking off, temperature 0 | 4.0 | 5 ms, but it wrongly said the default had not changed |
+| With passages | 4.0 | `5 [S1][S2]` |
+| With passages | 3.8 | `0 [S1][S2]` |
+
+The first two rows used different settings, so they are not a controlled comparison. Experiment E1 still needs to be run properly.
+
+### Decision: Why I do not use the newest paid model
+
+- **My first thought:** A modern model answered this question correctly, so I thought the small model was not smart enough and that I needed a paid API key.
+- **Why I changed my mind:** With the official passages, the same small model answered both versions correctly. The problem was missing knowledge, not reading ability. It is like an open-book exam: the model only needs to read the passage, not remember it.
+- **Possible causes of the wrong answer (not confirmed):** Kafka 4.0 may be too new for its training data, and a small model remembers fewer details. The modern model may also have searched the web. I did not check this.
+- **A newer model still needs RAG:** Its answer has no source to check, and it cannot know about versions released after its training or private documents.
+- **Other reasons:** This is a learning project, and a local model is free. I can repeat experiments without cost, and a reviewer does not need an API key. My computer can run it (RTX 5070 Ti laptop GPU, 12 GB).
+- **Trade-off:** A small model may follow instructions less reliably, and a reviewer needs Ollama and a computer that can run the model.
+- **When I would change it:** If tests show that it often misreads the passages, breaks the citation format, or cannot call tools reliably. Then I must run all comparison experiments again with the new model.
+
+### Problem 13: The mixed refusal from Problem 10 really happened
+
+- **What happened:** For "What is the default value of max.block.ms?" (4.0), the model explained that the passages do not mention it, then added `INSUFFICIENT_EVIDENCE`. The instructions say to reply with the marker and nothing else.
+- **Options:** Report it as invalid, ask the model again, or treat it as a refusal.
+- **Decision:** I report it as `invalid`. It is the simplest choice, and it lets me count how often the model breaks the rules.
+- **Trade-off:** The model understood that the evidence was missing, but the user does not get a clean refusal. In one test with thinking on, it replied correctly. I have not tested enough to say that thinking fixes it.
+
+### Problem 14: The citation was valid, but the passage did not support the claim
+
+- **What happened:** For the question about not losing messages (4.0), the answer said to use `acks=all` because the followers also acknowledge the record, and cited `[S2]`. The program returned `answered` with no problems.
+- **Why it is wrong:** `S2` was `4.0:acks:1`. It says the default is `all` and explains `acks=0` and `acks=1`, but not what `acks=all` does. That explanation is in `4.0:acks:2`, which ranked 6th and was not given to the model. The model probably used its own memory.
+- **What was missing:** The answer did not say that the record is safe only "as long as at least one in-sync replica remains alive".
+- **What it shows:** This connects Problem 5 (key evidence outside the top 5) and Problem 11 (a real citation does not prove the claim). A mostly correct answer can still be unsupported and incomplete.
+- **Next test:** Give the model the full sections from `src/sections.py` and compare the two answers. This is experiment E2.

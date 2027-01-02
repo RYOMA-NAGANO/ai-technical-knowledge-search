@@ -3,10 +3,16 @@
 import argparse
 import json
 from pathlib import Path
+from typing import Any, Callable, Iterator, Mapping, Sequence
+
+import numpy as np
+from sentence_transformers import SentenceTransformer
 
 from src.chunking import chunk_sections
 from src.embedding import embed_texts, load_index, load_model, save_index
 from src.evaluation import check_golden_set, hit_rate_at_k
+from src.evidence import CITATION_PATTERN, build_evidence
+from src.generation import answer_question, generate
 from src.ingestion import load_sections
 from src.retrieval import retrieve
 from src.sections import expand_to_sections
@@ -45,8 +51,23 @@ def index_exists() -> bool:
     return False
 
 
+def read_questions() -> Iterator[tuple[str, str]]:
+    """Yield each version and question until the user types 'exit'."""
+    while True:
+        version = input("\nKafka version (or 'exit'): ").strip()
+        if version.lower() == "exit":
+            return
+        question = input("English question (or 'exit'): ").strip()
+        if question.lower() == "exit":
+            return
+        if not question:
+            print("Question cannot be empty.")
+            continue
+        yield version, question
+
+
 def search() -> None:
-    """Ask for a version and question until the user types 'exit'."""
+    """Show the closest sections for each question, without an LLM."""
     if not index_exists():
         return
 
@@ -55,17 +76,7 @@ def search() -> None:
     model = load_model()
     available_versions = sorted({chunk["version"] for chunk in chunks})
 
-    while True:
-        version = input("\nKafka version (or 'exit'): ").strip()
-        if version.lower() == "exit":
-            return
-        query = input("English question (or 'exit'): ").strip()
-        if query.lower() == "exit":
-            return
-        if not query:
-            print("Question cannot be empty.")
-            continue
-
+    for version, query in read_questions():
         results = retrieve(query, version, chunks, embeddings, model)
         if not results:
             print(f"Not found: no documents for Kafka version '{version}'.")
@@ -99,6 +110,62 @@ def search() -> None:
             print(f"\n{rank}. score={section['score']:.4f}, found by {found_by}")
             print(section["text"])
             print(f"Source: {section['source_url']}")
+
+
+def get_answer(
+    question: str,
+    version: str,
+    chunks: Sequence[Mapping[str, str]],
+    embeddings: np.ndarray,
+    model: SentenceTransformer,
+    ask_llm: Callable[[list[dict[str, str]]], str] = generate,
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """Retrieve evidence, ask the LLM, and return the result and the evidence."""
+    results = retrieve(question, version, chunks, embeddings, model)
+    # Clearly unrelated passages are not evidence, so the LLM is not asked.
+    if results and results[0]["score"] < MIN_SCORE:
+        results = []
+    evidence = build_evidence(results)
+    return answer_question(question, version, evidence, ask_llm), evidence
+
+
+def format_result(
+    result: Mapping[str, Any], evidence: Mapping[str, Mapping[str, Any]]
+) -> str:
+    """Return the text to show the user. Only a checked answer is shown."""
+    if result["status"] == "refused":
+        return "Not enough evidence in the Kafka documents to answer this question."
+    if result["status"] == "invalid":
+        reasons = "; ".join(result["problems"])
+        return f"No valid answer. The LLM's reply broke the citation rules: {reasons}"
+    if result["status"] == "error":
+        return f"Error: {'; '.join(result['problems'])}"
+
+    lines = [result["answer"], "", "Sources:"]
+    # dict.fromkeys removes repeated IDs but keeps their order.
+    for evidence_id in dict.fromkeys(CITATION_PATTERN.findall(result["answer"])):
+        item = evidence[evidence_id]
+        lines.append(f"[{evidence_id}] {item['chunk_id']} {item['source_url']}")
+    return "\n".join(lines)
+
+
+def ask() -> None:
+    """Answer each question with the LLM, using only retrieved evidence."""
+    if not index_exists():
+        return
+
+    chunks, embeddings = load_index(INDEX_FOLDER)
+    model = load_model()
+    available_versions = sorted({chunk["version"] for chunk in chunks})
+
+    for version, question in read_questions():
+        if version not in available_versions:
+            print(f"Kafka version '{version}' is not supported.")
+            print("Available versions:", ", ".join(available_versions))
+            continue
+        result, evidence = get_answer(question, version, chunks, embeddings, model)
+        print(f"\n[{result['status']}]")
+        print(format_result(result, evidence))
 
 
 def evaluate() -> None:
@@ -147,6 +214,11 @@ def main() -> None:
         action="store_true",
         help="calculate Hit@1 and Hit@5 on data/golden_set.json",
     )
+    parser.add_argument(
+        "--ask",
+        action="store_true",
+        help="answer questions with a local LLM (needs Ollama)",
+    )
     args = parser.parse_args()
 
     if args.rebuild_index:
@@ -155,6 +227,10 @@ def main() -> None:
 
     if args.evaluate:
         evaluate()
+        return
+
+    if args.ask:
+        ask()
         return
 
     search()
