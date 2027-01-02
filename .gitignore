@@ -8,3 +8,9 @@ __pycache__/
 # Keep generated chunks and embeddings out of version control by default.
 data/processed/*
 !data/processed/.gitkeep
+
+# Local-only files: assignment brief, AI agent instructions, and teaching demos.
+/PROJECT_REQUIREMENTS.md
+/PROJECT_REQUIREMENTS.zh.md
+/AGENTS.md
+/examples/
